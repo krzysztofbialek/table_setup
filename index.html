@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Table Setup Overlay</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: black;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 3;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        .control-btn {
+            padding: 12px 20px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 25px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            font-size: 14px;
+        }
+        
+        .control-btn:hover, .control-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .control-btn.active {
+            background: rgba(76, 175, 80, 0.7);
+            border-color: #4CAF50;
+        }
+        
+        #imageUpload {
+            display: none;
+        }
+        
+        #status {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 3;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            max-width: 300px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .overlay-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .slider-container {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            min-width: 140px;
+        }
+        
+        .slider-container label {
+            font-size: 12px;
+            min-width: 45px;
+        }
+        
+        .slider {
+            width: 80px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.3);
+            outline: none;
+            border-radius: 3px;
+        }
+        
+        .slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #4CAF50;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        
+        .slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: #4CAF50;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+        }
+        
+        #setupInstructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 4;
+            max-width: 350px;
+            border: 2px solid #4CAF50;
+        }
+        
+        #setupInstructions h2 {
+            color: #4CAF50;
+            margin-top: 0;
+        }
+        
+        #setupInstructions .step {
+            margin: 15px 0;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            text-align: left;
+        }
+        
+        .hide {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        
+        <div id="setupInstructions">
+            <h2>🚀 Setup Required</h2>
+            <div class="step">
+                <strong>1. HTTPS Needed</strong><br>
+                Camera access requires a secure connection. Deploy this to Netlify, Vercel, or GitHub Pages (all free).
+            </div>
+            <div class="step">
+                <strong>2. Allow Camera</strong><br>
+                When prompted, tap "Allow" to grant camera permission.
+            </div>
+            <div class="step">
+                <strong>3. Test Now</strong><br>
+                You can test the overlay functionality even without camera access!
+            </div>
+            <button class="control-btn" onclick="document.getElementById('setupInstructions').style.display='none'">
+                Got it! Continue in Demo Mode
+            </button>
+        </div>
+        
+        <div id="status">
+            <div>📱 AR Table Setup Helper</div>
+            <div id="statusText">Checking camera access...</div>
+        </div>
+        
+        <div class="overlay-controls">
+            <div class="slider-container">
+                <label>Size:</label>
+                <input type="range" class="slider" id="scaleSlider" min="0.3" max="2.5" step="0.1" value="1">
+            </div>
+            <div class="slider-container">
+                <label>Opacity:</label>
+                <input type="range" class="slider" id="opacitySlider" min="0.1" max="1" step="0.1" value="0.7">
+            </div>
+            <div class="slider-container">
+                <label>Rotation:</label>
+                <input type="range" class="slider" id="rotationSlider" min="0" max="360" step="5" value="0">
+            </div>
+        </div>
+        
+        <div id="controls">
+            <label for="imageUpload" class="control-btn">
+                📷 Upload Reference Image
+            </label>
+            <input type="file" id="imageUpload" accept="image/*">
+            <button class="control-btn" id="placeOverlay">📍 Place Overlay</button>
+            <button class="control-btn" id="toggleOverlay">👁️ Toggle Overlay</button>
+            <button class="control-btn" id="resetPosition">🔄 Reset</button>
+        </div>
+    </div>
+
+    <script>
+        class ARTableOverlay {
+            constructor() {
+                this.video = document.getElementById('video');
+                this.canvas = document.getElementById('canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.statusText = document.getElementById('statusText');
+                
+                this.referenceImage = null;
+                this.overlayVisible = false;
+                this.overlayPosition = { x: 0.5, y: 0.5 };
+                this.overlayScale = 1;
+                this.overlayOpacity = 0.7;
+                this.overlayRotation = 0;
+                
+                this.isDragging = false;
+                this.lastTouchPos = null;
+                this.cameraEnabled = false;
+                
+                this.init();
+            }
+            
+            async init() {
+                // Try camera first, but continue without it if needed
+                try {
+                    await this.setupCamera();
+                    this.cameraEnabled = true;
+                    this.statusText.textContent = 'Camera ready! Upload an image to begin.';
+                    document.getElementById('setupInstructions').style.display = 'none';
+                } catch (error) {
+                    console.warn('Camera not available:', error);
+                    this.setupFallbackMode();
+                }
+                
+                this.setupControls();
+                this.setupCanvas();
+                this.startRendering();
+            }
+            
+            setupFallbackMode() {
+                this.video.style.display = 'none';
+                document.body.style.background = 'linear-gradient(135deg, #2c3e50 0%, #3498db 100%)';
+                this.statusText.innerHTML = `
+                    <div>📱 Demo Mode Active</div>
+                    <div style="font-size: 12px; margin-top: 5px;">
+                        Camera unavailable (HTTPS required for full AR).<br>
+                        Upload an image to test overlay functionality!
+                    </div>
+                `;
+            }
+            
+            async setupCamera() {
+                // Check if we're on HTTPS or localhost
+                const isSecure = location.protocol === 'https:' || location.hostname === 'localhost';
+                
+                if (!isSecure) {
+                    throw new Error('HTTPS required for camera access');
+                }
+                
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('Camera API not supported');
+                }
+                
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: 'environment',
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                        }
+                    });
+                    
+                    this.video.srcObject = stream;
+                    
+                    return new Promise((resolve, reject) => {
+                        this.video.onloadedmetadata = () => resolve();
+                        this.video.onerror = () => reject(new Error('Video load failed'));
+                        setTimeout(() => reject(new Error('Camera timeout')), 5000);
+                    });
+                } catch (error) {
+                    throw new Error('Camera access denied: ' + error.message);
+                }
+            }
+            
+            setupCanvas() {
+                const resizeCanvas = () => {
+                    this.canvas.width = window.innerWidth;
+                    this.canvas.height = window.innerHeight;
+                };
+                
+                resizeCanvas();
+                window.addEventListener('resize', resizeCanvas);
+                
+                // Touch controls for moving overlay
+                this.canvas.addEventListener('touchstart', (e) => {
+                    if (this.overlayVisible && this.referenceImage) {
+                        e.preventDefault();
+                        this.isDragging = true;
+                        const touch = e.touches[0];
+                        this.lastTouchPos = {
+                            x: touch.clientX,
+                            y: touch.clientY
+                        };
+                    }
+                });
+                
+                this.canvas.addEventListener('touchmove', (e) => {
+                    if (this.isDragging && this.lastTouchPos) {
+                        e.preventDefault();
+                        const touch = e.touches[0];
+                        const deltaX = touch.clientX - this.lastTouchPos.x;
+                        const deltaY = touch.clientY - this.lastTouchPos.y;
+                        
+                        this.overlayPosition.x += deltaX / this.canvas.width;
+                        this.overlayPosition.y += deltaY / this.canvas.height;
+                        
+                        // Keep within bounds
+                        this.overlayPosition.x = Math.max(0.1, Math.min(0.9, this.overlayPosition.x));
+                        this.overlayPosition.y = Math.max(0.1, Math.min(0.9, this.overlayPosition.y));
+                        
+                        this.lastTouchPos = {
+                            x: touch.clientX,
+                            y: touch.clientY
+                        };
+                    }
+                });
+                
+                this.canvas.addEventListener('touchend', () => {
+                    this.isDragging = false;
+                    this.lastTouchPos = null;
+                });
+                
+                // Mouse controls for desktop testing
+                this.canvas.addEventListener('mousedown', (e) => {
+                    if (this.overlayVisible && this.referenceImage) {
+                        this.isDragging = true;
+                        this.lastTouchPos = { x: e.clientX, y: e.clientY };
+                    }
+                });
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    if (this.isDragging && this.lastTouchPos) {
+                        const deltaX = e.clientX - this.lastTouchPos.x;
+                        const deltaY = e.clientY - this.lastTouchPos.y;
+                        
+                        this.overlayPosition.x += deltaX / this.canvas.width;
+                        this.overlayPosition.y += deltaY / this.canvas.height;
+                        
+                        this.overlayPosition.x = Math.max(0.1, Math.min(0.9, this.overlayPosition.x));
+                        this.overlayPosition.y = Math.max(0.1, Math.min(0.9, this.overlayPosition.y));
+                        
+                        this.lastTouchPos = { x: e.clientX, y: e.clientY };
+                    }
+                });
+                
+                this.canvas.addEventListener('mouseup', () => {
+                    this.isDragging = false;
+                    this.lastTouchPos = null;
+                });
+                
+                // Prevent scrolling
+                this.canvas.addEventListener('touchstart', (e) => e.preventDefault());
+                this.canvas.addEventListener('touchmove', (e) => e.preventDefault());
+            }
+            
+            setupControls() {
+                // Image upload
+                document.getElementById('imageUpload').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        this.loadReferenceImage(file);
+                    }
+                });
+                
+                // Place overlay button
+                document.getElementById('placeOverlay').addEventListener('click', () => {
+                    if (this.referenceImage) {
+                        this.overlayVisible = true;
+                        this.statusText.innerHTML = `
+                            <div>✅ Overlay Active</div>
+                            <div style="font-size: 12px; margin-top: 5px;">
+                                Drag to reposition • Use sliders to adjust
+                            </div>
+                        `;
+                        document.getElementById('placeOverlay').classList.add('active');
+                        document.getElementById('toggleOverlay').classList.add('active');
+                    } else {
+                        this.statusText.innerHTML = `
+                            <div>⚠️ No Image</div>
+                            <div style="font-size: 12px; margin-top: 5px;">
+                                Please upload a reference image first
+                            </div>
+                        `;
+                    }
+                });
+                
+                // Toggle overlay
+                document.getElementById('toggleOverlay').addEventListener('click', () => {
+                    if (this.referenceImage) {
+                        this.overlayVisible = !this.overlayVisible;
+                        document.getElementById('toggleOverlay').classList.toggle('active', this.overlayVisible);
+                        document.getElementById('placeOverlay').classList.toggle('active', this.overlayVisible);
+                        this.statusText.innerHTML = `
+                            <div>${this.overlayVisible ? '👁️ Overlay Visible' : '🙈 Overlay Hidden'}</div>
+                            <div style="font-size: 12px; margin-top: 5px;">
+                                ${this.overlayVisible ? 'Drag to reposition' : 'Tap toggle to show again'}
+                            </div>
+                        `;
+                    }
+                });
+                
+                // Reset position
+                document.getElementById('resetPosition').addEventListener('click', () => {
+                    this.overlayPosition = { x: 0.5, y: 0.5 };
+                    this.overlayScale = 1;
+                    this.overlayOpacity = 0.7;
+                    this.overlayRotation = 0;
+                    document.getElementById('scaleSlider').value = 1;
+                    document.getElementById('opacitySlider').value = 0.7;
+                    document.getElementById('rotationSlider').value = 0;
+                    this.statusText.innerHTML = `
+                        <div>🔄 Reset Complete</div>
+                        <div style="font-size: 12px; margin-top: 5px;">
+                            Overlay centered and restored to defaults
+                        </div>
+                    `;
+                });
+                
+                // Sliders
+                document.getElementById('scaleSlider').addEventListener('input', (e) => {
+                    this.overlayScale = parseFloat(e.target.value);
+                });
+                
+                document.getElementById('opacitySlider').addEventListener('input', (e) => {
+                    this.overlayOpacity = parseFloat(e.target.value);
+                });
+                
+                document.getElementById('rotationSlider').addEventListener('input', (e) => {
+                    this.overlayRotation = parseFloat(e.target.value) * Math.PI / 180;
+                });
+            }
+            
+            loadReferenceImage(file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        this.referenceImage = img;
+                        this.statusText.innerHTML = `
+                            <div>📷 Image Loaded</div>
+                            <div style="font-size: 12px; margin-top: 5px;">
+                                Ready to place overlay on your table!
+                            </div>
+                        `;
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+            
+            startRendering() {
+                const render = () => {
+                    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                    
+                    if (this.overlayVisible && this.referenceImage) {
+                        this.drawOverlay();
+                    }
+                    
+                    requestAnimationFrame(render);
+                };
+                render();
+            }
+            
+            drawOverlay() {
+                const ctx = this.ctx;
+                
+                // Calculate overlay dimensions
+                const maxSize = Math.min(this.canvas.width, this.canvas.height) * 0.6;
+                const aspectRatio = this.referenceImage.width / this.referenceImage.height;
+                
+                let overlayWidth, overlayHeight;
+                if (aspectRatio > 1) {
+                    overlayWidth = maxSize * this.overlayScale;
+                    overlayHeight = overlayWidth / aspectRatio;
+                } else {
+                    overlayHeight = maxSize * this.overlayScale;
+                    overlayWidth = overlayHeight * aspectRatio;
+                }
+                
+                const x = this.overlayPosition.x * this.canvas.width;
+                const y = this.overlayPosition.y * this.canvas.height;
+                
+                ctx.save();
+                
+                // Set opacity
+                ctx.globalAlpha = this.overlayOpacity;
+                
+                // Move to center point and rotate
+                ctx.translate(x, y);
+                ctx.rotate(this.overlayRotation);
+                
+                // Draw semi-transparent background
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = 'white';
+                ctx.fillRect(-overlayWidth / 2 - 10, -overlayHeight / 2 - 10, overlayWidth + 20, overlayHeight + 20);
+                
+                // Draw the reference image
+                ctx.globalAlpha = this.overlayOpacity;
+                ctx.drawImage(
+                    this.referenceImage,
+                    -overlayWidth / 2,
+                    -overlayHeight / 2,
+                    overlayWidth,
+                    overlayHeight
+                );
+                
+                // Draw border and corner indicators
+                ctx.globalAlpha = 0.9;
+                ctx.strokeStyle = '#4CAF50';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(-overlayWidth / 2, -overlayHeight / 2, overlayWidth, overlayHeight);
+                
+                // Draw corner handles
+                ctx.fillStyle = '#4CAF50';
+                const cornerSize = 12;
+                const corners = [
+                    [-overlayWidth / 2, -overlayHeight / 2],
+                    [overlayWidth / 2, -overlayHeight / 2],
+                    [overlayWidth / 2, overlayHeight / 2],
+                    [-overlayWidth / 2, overlayHeight / 2]
+                ];
+                
+                corners.forEach(([cx, cy]) => {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, cornerSize, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Inner circle
+                    ctx.fillStyle = 'white';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, cornerSize - 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#4CAF50';
+                });
+                
+                // Draw center crosshair
+                ctx.strokeStyle = '#FF5722';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-15, 0);
+                ctx.lineTo(15, 0);
+                ctx.moveTo(0, -15);
+                ctx.lineTo(0, 15);
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+            
+            async setupCamera() {
+                const isSecure = location.protocol === 'https:' || location.hostname === 'localhost';
+                
+                if (!isSecure) {
+                    throw new Error('HTTPS required for camera access');
+                }
+                
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('Camera API not supported');
+                }
+                
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'environment',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                });
+                
+                this.video.srcObject = stream;
+                
+                return new Promise((resolve, reject) => {
+                    this.video.onloadedmetadata = () => resolve();
+                    this.video.onerror = () => reject(new Error('Video load failed'));
+                    setTimeout(() => reject(new Error('Camera timeout')), 10000);
+                });
+            }
+        }
+        
+        // Initialize when page loads
+        window.addEventListener('load', () => {
+            new ARTableOverlay();
+        });
+    </script>
+</body>
+</html>
